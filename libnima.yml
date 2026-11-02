@@ -1,6 +1,6 @@
-# Read by lib-installer. See https://github.com/nimaltd/lib-installer
+# Read by libNIMA. See https://github.com/nimaltd/libNIMA
 #
-# There is no version here. The installer reads it from the @version tag in
+# There is no version here. libNIMA reads it from the @version tag in
 # osal.h, so the source files are the only place it is written.
 
 name: osal
@@ -23,18 +23,20 @@ provides: []
 
 # What the project has to offer before this library works.
 requires:
-  lib_installer: 4.0.0 # the oldest lib-installer that reads this file
+  libnima: 1.0.0       # the oldest libNIMA that reads this file
   libraries: []       # other NimaLTD libraries, by name
-  hal: true           # HAL_Delay
-  cmsis: false
-  rtos: optional      # none, CMSIS-RTOS v1 or v2, or ThreadX, set in osal_config.h
-  hal_modules: []     # only the core tick is needed, which is always built
   peripherals: []     # no peripheral of its own
-  c_standard: c11
 
-# Written for 2.1.0: every file keeps the path it has here, so src/ lands in
-# the user's project just as it sits, and headers and sources need no files
-# around them.
+stm32:
+  requires:
+    hal: true           # HAL_Delay
+    cmsis: false
+    rtos: optional      # none, CMSIS-RTOS v1 or v2, or ThreadX, set in osal_config.h
+    hal_modules: []     # only the core tick is needed, which is always built
+    c_standard: c11
+
+# Every file keeps the path it has here, so src/ lands in the user's project
+# just as it sits.
 
 # Headers only, so there is nothing to compile. osal.h stays first: the
 # installer reads the version from it. It includes the one port header that

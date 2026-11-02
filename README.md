@@ -52,29 +52,25 @@ installed copy.
 
 ## ⚙️ Installing it
 
-[lib-installer](https://github.com/nimaltd/lib-installer) copies the library into your project, `osal_config.h` included, and adds it to your CMake, STM32CubeIDE, Keil, IAR or Makefile project for you. Your project file is backed up first.
+[libNIMA](https://github.com/nimaltd/libNIMA) copies the library into your project, `osal_config.h` included, and adds it to your CMake, STM32CubeIDE, Keil, IAR or Makefile project for you. Your project file is backed up first.
 
-Install it once per machine:
-
-```bash
-pip install lib-installer
-```
+Get it once per machine from [its releases page](https://github.com/nimaltd/libNIMA/releases/latest): the installer for Windows, macOS or Linux, which puts the `libnima` command on your PATH as well.
 
 Then, from the root of your STM32 project:
 
 ```bash
-lib-installer nimaltd/osal
+libnima nimaltd/osal
 ```
 
 ### From a downloaded zip
 
-Downloaded this repository with **Code**, **Download ZIP**? Give the installer the zip in place of `nimaltd/osal`, with no need to unpack it:
+Downloaded this repository with **Code**, **Download ZIP**? Give libNIMA the zip in place of `nimaltd/osal`, with no need to unpack it:
 
 ```bash
-lib-installer D:/Downloads/osal-main.zip
+libnima D:/Downloads/osal-main.zip
 ```
 
-Only the files the library needs are copied into your project, and the zip is left alone. An unpacked folder works the same way. [lib-installer's README](https://github.com/nimaltd/lib-installer#installing-a-library) has every option, and how to install on a machine with no internet at all.
+Only the files the library needs are copied into your project, and the zip is left alone. An unpacked folder works the same way. [libNIMA's README](https://github.com/nimaltd/libNIMA#using-it) has every option, and how to install on a machine with no internet at all.
 
 ### Updating, and pinning a version
 
@@ -83,7 +79,7 @@ Run the same command again. Every file is replaced, and your setting in `osal_co
 By default you get the newest code on `main`. To hold a project on one release, add `--ref` with a tag, a branch or a commit:
 
 ```bash
-lib-installer nimaltd/osal --ref v1.2.0
+libnima nimaltd/osal --ref v1.2.0
 ```
 
 ### Or copy the files in by hand
@@ -91,7 +87,7 @@ lib-installer nimaltd/osal --ref v1.2.0
 1. Copy `src/osal.h` and the four port headers, `osal_none.h`, `osal_cmsis_v1.h`, `osal_cmsis_v2.h` and `osal_threadx.h`, into your project's `Core/Inc`
 2. Copy `src/osal_config.h` into `Core/Inc`
 
-Only the port your setting names is ever compiled, but keep all four, so changing the setting later needs no other file. There is no `.c` file. Keep your setting between the `USER CODE BEGIN` and `USER CODE END` lines of `osal_config.h`. Installing later with lib-installer keeps what is between them and replaces the rest.
+Only the port your setting names is ever compiled, but keep all four, so changing the setting later needs no other file. There is no `.c` file. Keep your setting between the `USER CODE BEGIN` and `USER CODE END` lines of `osal_config.h`. Installing later with libNIMA keeps what is between them and replaces the rest.
 
 ### Or add the whole repository to a CMake build
 
