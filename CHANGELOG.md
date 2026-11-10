@@ -3,17 +3,6 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Fixed
-
-- A sleep or a mutex wait of more than 71 minutes, on FreeRTOS through
-  CMSIS-RTOS v2 with a 1 kHz tick, ended early: FreeRTOS's `pdMS_TO_TICKS()`
-  multiplies in 32 bits up to 10.4, and two hours came out as 48 minutes.
-  Longer times are now counted in 64 bits.
-- On ThreadX with a tick faster than 1 kHz, a time of more ticks than 32 bits
-  hold wrapped round. It is now kept just below for ever.
-
 ## [1.2.0] - 2026-10-15
 
 ### Added
@@ -52,6 +41,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   is 1, CubeMX's default. Mutexes always needed it.
 - A test build of CMSIS-RTOS v1 as CubeMX most often sets it up, with no
   static allocation and 7 priorities.
+
+### Fixed
+
+- A sleep or a mutex wait of more than 71 minutes, on FreeRTOS through
+  CMSIS-RTOS v2 with a 1 kHz tick, ended early: FreeRTOS's `pdMS_TO_TICKS()`
+  multiplies in 32 bits up to 10.4, and two hours came out as 48 minutes.
+  Longer times are now counted in 64 bits.
+- On ThreadX with a tick faster than 1 kHz, a time of more ticks than 32 bits
+  hold wrapped round. It is now kept just below for ever.
 
 ## [1.1.0] - 2026-10-15
 
