@@ -573,7 +573,16 @@ static inline osal_err_t osal_task_resume(osal_task_t *task)
  */
 static inline ULONG osal_ticks(uint32_t ms)
 {
-    ULONG ticks = (ULONG)(((uint64_t)ms * (uint64_t)TX_TIMER_TICKS_PER_SECOND) / 1000U);
+    uint64_t wide  = ((uint64_t)ms * (uint64_t)TX_TIMER_TICKS_PER_SECOND) / 1000U;
+    ULONG    ticks = (ULONG)wide;
+
+    /* On a tick faster than 1 kHz the longest times are more ticks than a
+       ULONG counts. Kept one below TX_WAIT_FOREVER, which only HAL_MAX_DELAY
+       asks for. */
+    if (wide >= (uint64_t)TX_WAIT_FOREVER)
+    {
+        ticks = TX_WAIT_FOREVER - 1U;
+    }
 
     /* What is left of a tick is dropped, so on ThreadX's default 100 Hz tick
        5 ms is no tick at all, and a sleep or a mutex wait would end at once. A

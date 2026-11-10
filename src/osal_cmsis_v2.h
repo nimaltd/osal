@@ -578,7 +578,22 @@ static inline osal_err_t osal_task_resume(osal_task_t *task)
  */
 static inline uint32_t osal_ticks(uint32_t ms)
 {
-    uint32_t ticks = (uint32_t)pdMS_TO_TICKS(ms);
+    uint32_t ticks = 0U;
+
+    /* FreeRTOS's own macro, for every time it can count. Up to FreeRTOS 10.4
+       it multiplies in 32 bits, so past 71 minutes on a 1 kHz tick it wraps
+       round to a shorter time. Longer ones are counted in 64 bits here, and
+       kept one below the RTOS's "for ever". */
+    if (ms <= (UINT32_MAX / (uint32_t)configTICK_RATE_HZ))
+    {
+        ticks = (uint32_t)pdMS_TO_TICKS(ms);
+    }
+    else
+    {
+        uint64_t wide = ((uint64_t)ms * (uint64_t)configTICK_RATE_HZ) / 1000U;
+
+        ticks = (wide < (uint64_t)(UINT32_MAX - 1U)) ? (uint32_t)wide : (UINT32_MAX - 1U);
+    }
 
     /* pdMS_TO_TICKS() drops what is left of a tick, so on a 100 Hz tick 5 ms
        is no tick at all, and a sleep or a mutex wait would end at once. A

@@ -2088,6 +2088,41 @@ void test_a_fast_tick_counts_every_tick(void)
     TEST_ASSERT_EQUAL_UINT32(10U, last_sleep);
     TEST_ASSERT_EQUAL_UINT32(1U, now_ms);
 }
+
+/*****************************************************************************************************/
+/**
+ * @brief A long time does not wrap round to a short one.
+ *
+ * FreeRTOS's pdMS_TO_TICKS() multiplies in 32 bits up to 10.4, so two hours on
+ * a 1 kHz tick would come out as 48 minutes.
+ */
+void test_a_long_time_does_not_wrap(void)
+{
+    tick_hz = 1000U;
+
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_mutex_create(&mutex));
+
+    /* The last time the macro itself can count, and the first it cannot. */
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_mutex_lock(&mutex, 4294967U));
+    TEST_ASSERT_EQUAL_UINT32(4294967U, last_wait);
+    osal_mutex_unlock(&mutex);
+
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_mutex_lock(&mutex, 4294968U));
+    TEST_ASSERT_EQUAL_UINT32(4294968U, last_wait);
+    osal_mutex_unlock(&mutex);
+
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_mutex_lock(&mutex, 7200000U));
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(7200000U, last_wait, "two hours wrapped round");
+    osal_mutex_unlock(&mutex);
+
+    /* On a fast tick the longest time is more ticks than there are: kept one
+       below "for ever", which only HAL_MAX_DELAY asks for. */
+    tick_hz = 10000U;
+
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_mutex_lock(&mutex, 0xFFFFFFFEU));
+    TEST_ASSERT_EQUAL_HEX32(0xFFFFFFFEU, last_wait);
+    osal_mutex_unlock(&mutex);
+}
 #endif
 
 /*****************************************************************************************************/
@@ -2159,6 +2194,7 @@ int main(void)
 #if (OSAL_RTOS == OSAL_RTOS_CMSIS_V2) || (OSAL_RTOS == OSAL_RTOS_THREADX)
     RUN_TEST(test_ticks_drop_the_rest_but_never_a_wait);
     RUN_TEST(test_a_fast_tick_counts_every_tick);
+    RUN_TEST(test_a_long_time_does_not_wrap);
 #endif
 
     return UNITY_END();

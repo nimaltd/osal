@@ -62,9 +62,11 @@
 #endif
 
 /* Milliseconds to ticks, the rest of a tick dropped. A project may define its
-   own in FreeRTOSConfig.h, so FreeRTOS only defines it when there is none. */
+   own in FreeRTOSConfig.h, so FreeRTOS only defines it when there is none.
+   Multiplied in 32 bits, as FreeRTOS did up to 10.4 and most STM32Cube
+   packages still ship, so a long time wraps round unless osal sees to it. */
 #ifndef pdMS_TO_TICKS
-#define pdMS_TO_TICKS(xTimeInMs)    ((TickType_t)(((uint64_t)(xTimeInMs) * (uint64_t)configTICK_RATE_HZ) / (uint64_t)1000U))
+#define pdMS_TO_TICKS(xTimeInMs)    ((TickType_t)(((TickType_t)(xTimeInMs) * (TickType_t)configTICK_RATE_HZ) / (TickType_t)1000U))
 #endif
 
 /*
