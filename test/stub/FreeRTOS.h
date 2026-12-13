@@ -1,7 +1,6 @@
 /**
  * @file        FreeRTOS.h
  * @brief       Host stub for the part of FreeRTOS.h osal uses through CMSIS-RTOS.
- * @version     1.1.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

@@ -1,7 +1,6 @@
 /**
  * @file        cmsis_os2.h
  * @brief       Host stub for the CMSIS-RTOS v2 API.
- * @version     1.0.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

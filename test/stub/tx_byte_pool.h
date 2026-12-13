@@ -1,7 +1,6 @@
 /**
  * @file        tx_byte_pool.h
  * @brief       Host stub for the part of ThreadX's tx_byte_pool.h osal uses.
- * @version     1.2.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

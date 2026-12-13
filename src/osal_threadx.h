@@ -1,7 +1,6 @@
 /**
  * @file        osal_threadx.h
  * @brief       The osal port for ThreadX.
- * @version     1.2.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

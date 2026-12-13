@@ -1,7 +1,6 @@
 /**
  * @file        task.h
  * @brief       Host stub for the part of FreeRTOS's task.h osal uses.
- * @version     1.2.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

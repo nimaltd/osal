@@ -32,6 +32,7 @@ The library is headers only, so there is nothing to compile. You include `osal.h
 ```
 src/    osal.h            the one you include: it checks your setting and picks the port
         osal_config.h     your setting
+        osal_version.h    the version, for your code to check
         osal_none.h       the port for bare metal
         osal_cmsis_v1.h   the port for FreeRTOS through CMSIS-RTOS v1
         osal_cmsis_v2.h   the port for FreeRTOS through CMSIS-RTOS v2
@@ -47,6 +48,9 @@ Installed into a project, the code keeps its `src/` folder, with your `osal_conf
 beside `osal.h`, and the README, changelog and licence files around it. There is no
 `test/`: the section below about the tests refers to this repository, not to an
 installed copy.
+
+`osal_version.h` is for code that needs to know the version:
+`#if OSAL_VERSION >= OSAL_VERSION_OF(1, 2, 0)`, or `OSAL_VERSION_STRING` to print it.
 
 ---
 
@@ -85,7 +89,7 @@ libnima nimaltd/osal --ref 9e91325
 ### Or copy the files in by hand
 
 1. Copy `src/osal.h` and the four port headers, `osal_none.h`, `osal_cmsis_v1.h`, `osal_cmsis_v2.h` and `osal_threadx.h`, into your project's `Core/Inc`
-2. Copy `src/osal_config.h` into `Core/Inc`
+2. Copy `src/osal_version.h` and `src/osal_config.h` into `Core/Inc`
 
 Only the port your setting names is ever compiled, but keep all four, so changing the setting later needs no other file. There is no `.c` file. Keep your setting between the `USER CODE BEGIN` and `USER CODE END` lines of `osal_config.h`. Installing later with libNIMA keeps what is between them and replaces the rest.
 

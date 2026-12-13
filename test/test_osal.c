@@ -1,7 +1,6 @@
 /**
  * @file        test_osal.c
  * @brief       Host unit tests for the osal library, built on Unity.
- * @version     1.2.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

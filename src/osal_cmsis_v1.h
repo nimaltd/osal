@@ -1,7 +1,6 @@
 /**
  * @file        osal_cmsis_v1.h
  * @brief       The osal port for FreeRTOS through CMSIS-RTOS v1.
- * @version     1.2.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

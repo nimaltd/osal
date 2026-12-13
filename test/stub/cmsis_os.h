@@ -1,7 +1,6 @@
 /**
  * @file        cmsis_os.h
  * @brief       Host stub for the CMSIS-RTOS v1 API, as CubeMX generates it for FreeRTOS.
- * @version     1.0.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

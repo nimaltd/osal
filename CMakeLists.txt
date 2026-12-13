@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
+# The version is written once, in libnima.yml, so there is none here.
 project(osal
-    VERSION     1.2.0
     LANGUAGES   C
     DESCRIPTION "OS abstraction layer for STM32: the same tasks, mutexes, critical sections, delays and heap on bare metal, FreeRTOS and ThreadX"
     HOMEPAGE_URL "https://github.com/nimaltd/osal")

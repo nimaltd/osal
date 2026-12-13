@@ -2,7 +2,6 @@
  * @file        osal.h
  * @brief       OS abstraction layer for STM32: the same tasks, mutexes, critical sections,
  *              delays and heap on bare metal, FreeRTOS and ThreadX.
- * @version     1.2.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com
@@ -42,6 +41,7 @@
 #include <stdint.h>
 
 #include "main.h"
+#include "osal_version.h"
 #include "osal_config.h"
 
 /*

@@ -1,7 +1,6 @@
 /**
  * @file        tx_api.h
  * @brief       Host stub for the ThreadX API.
- * @version     1.0.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

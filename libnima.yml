@@ -1,9 +1,12 @@
 # Read by libNIMA. See https://github.com/nimaltd/libNIMA
 #
-# There is no version here. libNIMA reads it from the @version tag in
-# osal.h, so the source files are the only place it is written.
+# The version is written here only. libNIMA makes src/osal_version.h from it on
+# every install. The copy in the repository is for those who use the code without
+# libNIMA, and --lint says when the two differ.
 
 name: osal
+version: 1.2.0
+version_header: src/osal_version.h
 description: "OS abstraction layer for STM32: the same tasks, mutexes, critical sections, delays and heap on bare metal, FreeRTOS and ThreadX"
 repository: https://github.com/nimaltd/osal
 license: Apache-2.0
@@ -23,7 +26,7 @@ provides: []
 
 # What the project has to offer before this library works.
 requires:
-  libnima: 1.0.0       # the oldest libNIMA that reads this file
+  libnima: 1.5.0       # the oldest libNIMA that reads this file
   libraries: []       # other NimaLTD libraries, by name
   peripherals: []     # no peripheral of its own
 
@@ -38,9 +41,9 @@ stm32:
 # Every file keeps the path it has here, so src/ lands in the user's project
 # just as it sits.
 
-# Headers only, so there is nothing to compile. osal.h stays first: the
-# installer reads the version from it. It includes the one port header that
-# osal_config.h names, so every port is copied and only one is ever built.
+# Headers only, so there is nothing to compile. osal.h stays first, as the
+# one to include. It includes the one port header that osal_config.h names, so
+# every port is copied and only one is ever built.
 headers:
   - src/osal.h
   - src/osal_none.h

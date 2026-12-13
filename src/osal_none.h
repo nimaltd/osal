@@ -1,7 +1,6 @@
 /**
  * @file        osal_none.h
  * @brief       The osal port for bare metal, with no RTOS.
- * @version     1.2.0
  *
  * @author      Nima Askari (NimaLTD)
  * @website     https://nimaltd.com

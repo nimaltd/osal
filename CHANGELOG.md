@@ -41,6 +41,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   is 1, CubeMX's default. Mutexes always needed it.
 - A test build of CMSIS-RTOS v1 as CubeMX most often sets it up, with no
   static allocation and 7 priorities.
+- `osal_version.h`, with `OSAL_VERSION` for `#if` and `OSAL_VERSION_STRING` to print.
+  The version is written once, in `libnima.yml`, and the files carry no
+  `@version` line.
 
 ### Fixed
 
