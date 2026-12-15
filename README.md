@@ -297,9 +297,9 @@ It configures, builds and runs the suite, then tells you plainly whether it pass
 If you prefer doing it by hand:
 
 ```bash
-cmake -S . -B build -DOSAL_BUILD_TESTS=ON
-cmake --build build
-ctest --test-dir build --output-on-failure
+cmake -S test -B test/build
+cmake --build test/build
+ctest --test-dir test/build --output-on-failure
 ```
 
 ---

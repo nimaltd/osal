@@ -45,6 +45,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   The version is written once, in `libnima.yml`, and the files carry no
   `@version` line.
 
+### Changed
+- **The `CMakeLists.txt` at the top is for your project only.** The host tests
+  moved to a CMake project of their own, in `test/`. The target is called
+  `osal_lib`; link `nimaltd::osal` as before.
+
 ### Fixed
 
 - A sleep or a mutex wait of more than 71 minutes, on FreeRTOS through

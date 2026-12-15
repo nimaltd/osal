@@ -1,3 +1,15 @@
+# The host tests, a CMake project of their own: python test/run_tests.py builds
+# and runs them. The CMakeLists.txt at the top of the repository is the one for
+# your application, and has nothing of the tests.
+cmake_minimum_required(VERSION 3.16)
+project(osal_tests LANGUAGES C)
+enable_testing()
+
+# osal as the tests use it: its headers. Each suite gives the stubs.
+add_library(osal INTERFACE)
+target_include_directories(osal INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_compile_features(osal INTERFACE c_std_11)
+
 # Unity is vendored in test/unity. It is third party code, so it is built as its
 # own target and is deliberately left out of this project's -Werror.
 add_library(unity STATIC unity/unity.c)
