@@ -83,7 +83,7 @@ Run the same command again. Every file is replaced, and your setting in `osal_co
 By default you get the newest code on `main`. To hold a project on one version, add `--ref` with a commit:
 
 ```bash
-libnima nimaltd/osal --ref 9e91325
+libnima nimaltd/osal --ref 1a8295c
 ```
 
 ### Or copy the files in by hand
