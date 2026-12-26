@@ -925,7 +925,7 @@ UINT tx_mutex_get(TX_MUTEX *mutex_ptr, ULONG wait_option)
 {
     UINT status = TX_WAIT_ERROR;
 
-    switch (mutex_take(mutex_ptr == &mutex.mutex, (uint32_t)wait_option))
+    switch (mutex_take(mutex_ptr == &mutex.priv, (uint32_t)wait_option))
     {
         case TAKE_OK:
             status = TX_SUCCESS;
@@ -950,7 +950,7 @@ UINT tx_mutex_get(TX_MUTEX *mutex_ptr, ULONG wait_option)
  */
 UINT tx_mutex_put(TX_MUTEX *mutex_ptr)
 {
-    mutex_give(mutex_ptr == &mutex.mutex);
+    mutex_give(mutex_ptr == &mutex.priv);
 
     return TX_SUCCESS;
 }
@@ -1002,7 +1002,7 @@ UINT tx_thread_create(TX_THREAD *thread_ptr, CHAR *name_ptr, VOID (*entry_functi
     task_creates++;
     check_create((const osal_task_t *)thread_ptr);
 
-    if (((const osal_task_t *)thread_ptr)->stack != stack_start)
+    if (((const osal_task_t *)thread_ptr)->priv.stack != stack_start)
     {
         note_fault("the stack ThreadX got is not the one osal_task_t keeps to give back");
     }
@@ -1058,7 +1058,7 @@ UINT tx_thread_terminate(TX_THREAD *thread_ptr)
         }
     }
 
-    check_task(thread_ptr == &task.thread);
+    check_task(thread_ptr == &task.priv.thread);
 
     if (task_answer == ANSWER_OK)
     {
@@ -1077,7 +1077,7 @@ UINT tx_thread_delete(TX_THREAD *thread_ptr)
     UINT status = TX_DELETE_ERROR;
 
     task_deletes++;
-    check_task(thread_ptr == &task.thread);
+    check_task(thread_ptr == &task.priv.thread);
 
     if (thread_ptr == (TX_THREAD *)running)
     {
@@ -1102,7 +1102,7 @@ UINT tx_thread_suspend(TX_THREAD *thread_ptr)
     UINT status = TX_THREAD_ERROR;
 
     task_suspends++;
-    check_task(thread_ptr == &task.thread);
+    check_task(thread_ptr == &task.priv.thread);
 
     if (task_answer == ANSWER_OK)
     {
@@ -1129,7 +1129,7 @@ UINT tx_thread_resume(TX_THREAD *thread_ptr)
     UINT status = TX_THREAD_ERROR;
 
     task_resumes++;
-    check_task(thread_ptr == &task.thread);
+    check_task(thread_ptr == &task.priv.thread);
 
     if (task_answer == ANSWER_OK)
     {
@@ -2397,7 +2397,7 @@ static void check_create(const osal_task_t *made)
         note_fault("made a task in an interrupt");
     }
 
-    filled_at_create = (made == &task) && (made->function == task_body);
+    filled_at_create = (made == &task) && (made->priv.function == task_body);
     held_at_create   = (scheduler_holds > 0);
 
     if (kernel_started && (OSAL_RTOS != OSAL_RTOS_THREADX) && !held_at_create)
@@ -2432,7 +2432,7 @@ static void check_task(bool right_task)
 static void be_the_task(void)
 {
 #if OSAL_RTOS == OSAL_RTOS_THREADX
-    running = &task.thread;
+    running = &task.priv.thread;
 #else
     running = &test_thread_object;
 #endif

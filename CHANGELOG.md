@@ -49,6 +49,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - **The `CMakeLists.txt` at the top is for your project only.** The host tests
   moved to a CMake project of their own, in `test/`. The target is called
   `osal_lib`; link `nimaltd::osal` as before.
+- Everything in an `osal_mutex_t` and an `osal_task_t` is the library's own, and is in
+  their member `priv` now.
 
 ### Fixed
 

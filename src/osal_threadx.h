@@ -76,13 +76,13 @@ extern "C"
  */
 typedef struct
 {
-    TX_MUTEX mutex; /**< The RTOS mutex, kept here so no heap is needed. */
+    TX_MUTEX priv; /**< The RTOS mutex, kept here so no heap is needed. */
 
 } osal_mutex_t;
 
 /*****************************************************************************************************/
 /**
- * @brief A task. Make it static or global: it lasts as long as the task does.
+ * @brief What the library keeps for itself. Not yours to read or to change.
  */
 typedef struct
 {
@@ -90,6 +90,16 @@ typedef struct
     osal_task_func_t function;  /**< What the task runs.                                   */
     void             *argument; /**< Given to function.                                    */
     void             *stack;    /**< From osal_malloc(), NULL while there is no task.      */
+
+} osal_task_priv_t;
+
+/*****************************************************************************************************/
+/**
+ * @brief A task. Make it static or global: it lasts as long as the task does.
+ */
+typedef struct
+{
+    osal_task_priv_t priv; /**< osal's own. */
 
 } osal_task_t;
 
@@ -192,17 +202,17 @@ static inline osal_err_t osal_mutex_create(osal_mutex_t *mutex)
            a low priority thread holding the mutex is not held up by a medium
            one while a high priority thread waits for it. A ThreadX mutex is
            recursive by nature. */
-        status = tx_mutex_create(&mutex->mutex, (CHAR *)"osal", TX_INHERIT);
+        status = tx_mutex_create(&mutex->priv, (CHAR *)"osal", TX_INHERIT);
 
         if (status == TX_MUTEX_ERROR)
         {
             /* Already created. FreeRTOS makes a new mutex each time, so here
                the old one goes and a new one takes its place. */
-            status = tx_mutex_delete(&mutex->mutex);
+            status = tx_mutex_delete(&mutex->priv);
 
             if (status == TX_SUCCESS)
             {
-                status = tx_mutex_create(&mutex->mutex, (CHAR *)"osal", TX_INHERIT);
+                status = tx_mutex_create(&mutex->priv, (CHAR *)"osal", TX_INHERIT);
             }
         }
 
@@ -247,7 +257,7 @@ static inline osal_err_t osal_mutex_lock(osal_mutex_t *mutex, uint32_t timeout_m
             ticks = osal_ticks(timeout_ms);
         }
 
-        status = tx_mutex_get(&mutex->mutex, ticks);
+        status = tx_mutex_get(&mutex->priv, ticks);
 
         if (status == TX_SUCCESS)
         {
@@ -283,7 +293,7 @@ static inline void osal_mutex_unlock(osal_mutex_t *mutex)
 {
     if ((mutex != NULL) && !osal_in_interrupt())
     {
-        (void)tx_mutex_put(&mutex->mutex);
+        (void)tx_mutex_put(&mutex->priv);
     }
 }
 
@@ -393,7 +403,7 @@ static inline osal_err_t osal_task_create(osal_task_t *task, const char *name, o
     {
         /* Refused before the RTOS sees it. */
     }
-    else if (osal_in_interrupt() || (task->stack != NULL))
+    else if (osal_in_interrupt() || (task->priv.stack != NULL))
     {
         /* ThreadX makes no thread in an interrupt, and the task this one
            already has would be lost. */
@@ -406,11 +416,11 @@ static inline osal_err_t osal_task_create(osal_task_t *task, const char *name, o
 
         /* All set first: a task of higher priority runs before
            tx_thread_create() returns. */
-        task->function = function;
-        task->argument = argument;
-        task->stack    = osal_malloc(stack_size);
+        task->priv.function = function;
+        task->priv.argument = argument;
+        task->priv.stack    = osal_malloc(stack_size);
 
-        if (task->stack == NULL)
+        if (task->priv.stack == NULL)
         {
             /* The pool is too small, or there is none. */
             err = OSAL_ERR_TASK;
@@ -421,16 +431,16 @@ static inline osal_err_t osal_task_create(osal_task_t *task, const char *name, o
                turns every tick, as FreeRTOS's do. A preemption threshold of
                the priority itself, which turns it off, since FreeRTOS has
                none. */
-            status = tx_thread_create(&task->thread, (CHAR *)((name != NULL) ? name : "osal"), osal_task_run,
-                                      0U, task->stack, (ULONG)stack_size, tx_priority, tx_priority, 1U,
-                                      TX_AUTO_START);
+            status = tx_thread_create(&task->priv.thread, (CHAR *)((name != NULL) ? name : "osal"),
+                                      osal_task_run, 0U, task->priv.stack, (ULONG)stack_size,
+                                      tx_priority, tx_priority, 1U, TX_AUTO_START);
 
             err = (status == TX_SUCCESS) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
 
             if (err != OSAL_ERR_NONE)
             {
-                osal_free(task->stack);
-                task->stack = NULL;
+                osal_free(task->priv.stack);
+                task->priv.stack = NULL;
             }
         }
     }
@@ -455,7 +465,7 @@ static inline osal_err_t osal_task_delete(osal_task_t *task)
     osal_err_t err    = OSAL_ERR_INVALID;
     UINT       status = TX_SUCCESS;
 
-    if ((task != NULL) && (osal_in_interrupt() || (task->stack == NULL)))
+    if ((task != NULL) && (osal_in_interrupt() || (task->priv.stack == NULL)))
     {
         /* No task, or a call from an interrupt. */
         err = OSAL_ERR_TASK;
@@ -465,11 +475,11 @@ static inline osal_err_t osal_task_delete(osal_task_t *task)
         /* Ended first, since ThreadX deletes only a thread that has. One that
            has ended already is ended again without a word, and a task that
            ends itself here never returns. */
-        status = tx_thread_terminate(&task->thread);
+        status = tx_thread_terminate(&task->priv.thread);
 
         if (status == TX_SUCCESS)
         {
-            status = tx_thread_delete(&task->thread);
+            status = tx_thread_delete(&task->priv.thread);
         }
 
         err = (status == TX_SUCCESS) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
@@ -478,8 +488,8 @@ static inline osal_err_t osal_task_delete(osal_task_t *task)
         {
             /* Gone, so a second delete is refused, and the task can be
                created again. */
-            osal_free(task->stack);
-            task->stack = NULL;
+            osal_free(task->priv.stack);
+            task->priv.stack = NULL;
         }
     }
     else
@@ -502,7 +512,7 @@ static inline osal_err_t osal_task_suspend(osal_task_t *task)
     osal_err_t err    = OSAL_ERR_INVALID;
     UINT       status = TX_SUCCESS;
 
-    if ((task != NULL) && (osal_in_interrupt() || (task->stack == NULL)))
+    if ((task != NULL) && (osal_in_interrupt() || (task->priv.stack == NULL)))
     {
         /* No task, or a call from an interrupt, which ThreadX would take and
            FreeRTOS refuses. */
@@ -510,7 +520,7 @@ static inline osal_err_t osal_task_suspend(osal_task_t *task)
     }
     else if (task != NULL)
     {
-        status = tx_thread_suspend(&task->thread);
+        status = tx_thread_suspend(&task->priv.thread);
 
         /* TX_SUSPEND_ERROR is a task that has ended, and stays ended, as
            FreeRTOS's does. */
@@ -536,7 +546,7 @@ static inline osal_err_t osal_task_resume(osal_task_t *task)
     osal_err_t err    = OSAL_ERR_INVALID;
     UINT       status = TX_SUCCESS;
 
-    if ((task != NULL) && (osal_in_interrupt() || (task->stack == NULL)))
+    if ((task != NULL) && (osal_in_interrupt() || (task->priv.stack == NULL)))
     {
         /* No task, or a call from an interrupt, which ThreadX would take and
            FreeRTOS refuses. */
@@ -544,7 +554,7 @@ static inline osal_err_t osal_task_resume(osal_task_t *task)
     }
     else if (task != NULL)
     {
-        status = tx_thread_resume(&task->thread);
+        status = tx_thread_resume(&task->priv.thread);
 
         /* TX_RESUME_ERROR is a task that was not suspended, left as it is,
            as FreeRTOS leaves it. TX_SUSPEND_LIFTED is a suspend that was
@@ -612,7 +622,7 @@ static inline VOID osal_task_run(ULONG input)
 
     (void)input;
 
-    task->function(task->argument);
+    task->priv.function(task->priv.argument);
 
     /* Returned. ThreadX ends the task here, and its memory stays taken until
        another task deletes it, as on every port. */

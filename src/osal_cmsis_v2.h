@@ -95,9 +95,21 @@ extern "C"
  */
 typedef struct
 {
-    osMutexId_t mutex; /**< The RTOS mutex. */
+    osMutexId_t priv; /**< The RTOS mutex. */
 
 } osal_mutex_t;
+
+/*****************************************************************************************************/
+/**
+ * @brief What the library keeps for itself. Not yours to read or to change.
+ */
+typedef struct
+{
+    osThreadId_t     thread;    /**< The RTOS task, NULL while there is none. */
+    osal_task_func_t function;  /**< What the task runs.                      */
+    void             *argument; /**< Given to function.                       */
+
+} osal_task_priv_t;
 
 /*****************************************************************************************************/
 /**
@@ -105,9 +117,7 @@ typedef struct
  */
 typedef struct
 {
-    osThreadId_t     thread;    /**< The RTOS task, NULL while there is none. */
-    osal_task_func_t function;  /**< What the task runs.                      */
-    void             *argument; /**< Given to function.                       */
+    osal_task_priv_t priv; /**< osal's own. */
 
 } osal_task_t;
 
@@ -237,11 +247,11 @@ static inline osal_err_t osal_mutex_create(osal_mutex_t *mutex)
            the RTOS heap, so a second call makes a new one. */
         const osMutexAttr_t attr = { "osal", osMutexRecursive | osMutexPrioInherit, NULL, 0U };
 
-        mutex->mutex = osMutexNew(&attr);
-        err          = OSAL_ERR_NONE;
+        mutex->priv = osMutexNew(&attr);
+        err         = OSAL_ERR_NONE;
 
         /* NULL most often means the RTOS heap is too small. */
-        if (mutex->mutex == NULL)
+        if (mutex->priv == NULL)
         {
             err = OSAL_ERR_MUTEX;
         }
@@ -285,7 +295,7 @@ static inline osal_err_t osal_mutex_lock(osal_mutex_t *mutex, uint32_t timeout_m
             ticks = osal_ticks(timeout_ms);
         }
 
-        status = osMutexAcquire(mutex->mutex, ticks);
+        status = osMutexAcquire(mutex->priv, ticks);
 
         if (status == osOK)
         {
@@ -321,7 +331,7 @@ static inline void osal_mutex_unlock(osal_mutex_t *mutex)
 {
     if ((mutex != NULL) && !osal_in_interrupt())
     {
-        (void)osMutexRelease(mutex->mutex);
+        (void)osMutexRelease(mutex->priv);
     }
 }
 
@@ -421,7 +431,7 @@ static inline osal_err_t osal_task_create(osal_task_t *task, const char *name, o
     {
         /* Refused before the RTOS sees it. */
     }
-    else if (osal_in_interrupt() || (task->thread != NULL))
+    else if (osal_in_interrupt() || (task->priv.thread != NULL))
     {
         /* FreeRTOS makes no task in an interrupt, and the task this one
            already has would be lost. */
@@ -446,10 +456,10 @@ static inline osal_err_t osal_task_create(osal_task_t *task, const char *name, o
            osKernelRestoreLock() would lock a second time a scheduler that
            was locked already. Before the start there is no lock to take, and
            no task runs. */
-        lock           = osKernelLock();
-        task->function = function;
-        task->argument = argument;
-        task->thread   = osThreadNew(osal_task_run, task, &attr);
+        lock                = osKernelLock();
+        task->priv.function = function;
+        task->priv.argument = argument;
+        task->priv.thread   = osThreadNew(osal_task_run, task, &attr);
 
         if (lock == 0)
         {
@@ -457,7 +467,7 @@ static inline osal_err_t osal_task_create(osal_task_t *task, const char *name, o
         }
 
         /* NULL most often means the FreeRTOS heap is too small. */
-        err = (task->thread != NULL) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
+        err = (task->priv.thread != NULL) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
     }
 
     return err;
@@ -479,12 +489,12 @@ static inline osal_err_t osal_task_delete(osal_task_t *task)
 {
     osal_err_t err = OSAL_ERR_INVALID;
 
-    if ((task != NULL) && (osal_in_interrupt() || (task->thread == NULL)))
+    if ((task != NULL) && (osal_in_interrupt() || (task->priv.thread == NULL)))
     {
         /* No task, or a call from an interrupt. */
         err = OSAL_ERR_TASK;
     }
-    else if ((task != NULL) && (task->thread == osThreadGetId()))
+    else if ((task != NULL) && (task->priv.thread == osThreadGetId()))
     {
         /* Itself. FreeRTOS would free it later from its idle task, and
            ThreadX cannot at all, so on every port it only stops. Never
@@ -493,13 +503,13 @@ static inline osal_err_t osal_task_delete(osal_task_t *task)
     }
     else if (task != NULL)
     {
-        err = (osThreadTerminate(task->thread) == osOK) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
+        err = (osThreadTerminate(task->priv.thread) == osOK) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
 
         if (err == OSAL_ERR_NONE)
         {
             /* Gone, so a second delete is refused, and the task can be
                created again. */
-            task->thread = NULL;
+            task->priv.thread = NULL;
         }
     }
     else
@@ -521,14 +531,14 @@ static inline osal_err_t osal_task_suspend(osal_task_t *task)
 {
     osal_err_t err = OSAL_ERR_INVALID;
 
-    if ((task != NULL) && (osal_in_interrupt() || (task->thread == NULL)))
+    if ((task != NULL) && (osal_in_interrupt() || (task->priv.thread == NULL)))
     {
         /* No task, or a call from an interrupt. */
         err = OSAL_ERR_TASK;
     }
     else if (task != NULL)
     {
-        err = (osThreadSuspend(task->thread) == osOK) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
+        err = (osThreadSuspend(task->priv.thread) == osOK) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
     }
     else
     {
@@ -549,14 +559,14 @@ static inline osal_err_t osal_task_resume(osal_task_t *task)
 {
     osal_err_t err = OSAL_ERR_INVALID;
 
-    if ((task != NULL) && (osal_in_interrupt() || (task->thread == NULL)))
+    if ((task != NULL) && (osal_in_interrupt() || (task->priv.thread == NULL)))
     {
         /* No task, or a call from an interrupt. */
         err = OSAL_ERR_TASK;
     }
     else if (task != NULL)
     {
-        err = (osThreadResume(task->thread) == osOK) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
+        err = (osThreadResume(task->priv.thread) == osOK) ? OSAL_ERR_NONE : OSAL_ERR_TASK;
     }
     else
     {
@@ -641,7 +651,7 @@ static inline void osal_task_run(void *argument)
 {
     const osal_task_t *task = (const osal_task_t *)argument;
 
-    task->function(task->argument);
+    task->priv.function(task->priv.argument);
 
     /* Returned. FreeRTOS would stop the CPU here and ThreadX ends the task,
        so on every port it stops for good, and keeps its memory until another

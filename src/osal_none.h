@@ -66,7 +66,7 @@ extern "C"
  */
 typedef struct
 {
-    uint8_t unused; /**< Bare metal needs none, and C wants a member. */
+    uint8_t priv; /**< Bare metal needs none, and C wants a member. */
 
 } osal_mutex_t;
 
@@ -76,7 +76,7 @@ typedef struct
  */
 typedef struct
 {
-    uint8_t unused; /**< C wants a member. */
+    uint8_t priv; /**< C wants a member. */
 
 } osal_task_t;
 
@@ -160,7 +160,7 @@ static inline osal_err_t osal_mutex_create(osal_mutex_t *mutex)
     else if (mutex != NULL)
     {
         /* Bare metal has no other thread to keep out. */
-        mutex->unused = 0U;
+        mutex->priv = 0U;
         err           = OSAL_ERR_NONE;
     }
     else
