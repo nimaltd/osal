@@ -339,6 +339,10 @@ static inline void osal_delay_ms(uint32_t ms)
     }
     else if (ms > 0U)
     {
+        /* The tick under way may be nearly over, so it ends first, and ms counts
+           from there. HAL_Delay() waits a tick more for the same reason. */
+        osal_pause();
+
         /* CMSIS-RTOS v1 takes milliseconds, and turns them into ticks itself. */
         (void)osDelay(ms);
     }

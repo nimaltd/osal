@@ -1584,16 +1584,19 @@ void test_a_mutex_locks_and_unlocks(void)
 /*****************************************************************************************************/
 /**
  * @brief A delay waits as long as asked, sleeping on the RTOS when there is one.
+ *
+ * With an RTOS the tick under way ends first: counted as a whole one, it would
+ * end the delay early.
  */
 void test_a_delay_waits_as_long_as_asked(void)
 {
     osal_delay_ms(5U);
 
-    TEST_ASSERT_EQUAL_UINT32(5U, now_ms);
-    TEST_ASSERT_EQUAL_INT(1, sleeps());
 #if OSAL_RTOS == OSAL_RTOS_NONE
+    TEST_ASSERT_EQUAL_UINT32(5U, now_ms);
     TEST_ASSERT_EQUAL_INT(1, hal_delays);
 #else
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(5U + 1U, now_ms, "may end a tick early");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, hal_delays, "spun instead of sleeping");
     TEST_ASSERT_EQUAL_UINT32(5U, last_sleep);
 #endif
@@ -1637,8 +1640,11 @@ void test_a_delay_of_one_still_waits(void)
 {
     osal_delay_ms(1U);
 
+#if OSAL_RTOS == OSAL_RTOS_NONE
     TEST_ASSERT_EQUAL_UINT32(1U, now_ms);
-    TEST_ASSERT_EQUAL_INT(1, sleeps());
+#else
+    TEST_ASSERT_EQUAL_UINT32(1U + 1U, now_ms);
+#endif
 }
 
 #if OSAL_RTOS != OSAL_RTOS_NONE
@@ -2086,7 +2092,7 @@ void test_a_fast_tick_counts_every_tick(void)
 
     osal_delay_ms(1U);
     TEST_ASSERT_EQUAL_UINT32(10U, last_sleep);
-    TEST_ASSERT_EQUAL_UINT32(1U, now_ms);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(2, sleeps(), "the tick under way did not end first");
 }
 
 /*****************************************************************************************************/

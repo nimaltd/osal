@@ -15,7 +15,7 @@ target_compile_features(osal INTERFACE c_std_11)
 add_library(unity STATIC unity/unity.c)
 target_include_directories(unity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/unity)
 
-set(OSAL_WARNINGS -Wall -Wextra -Wpedantic -Werror)
+set(OSAL_WARNINGS -Wall -Wextra -Wpedantic -Werror -Wundef -Wformat -Wformat-security)
 
 # The same suite once per setting. The first uses the osal_config.h users get,
 # which has no RTOS. The others cannot come from another config file: osal.h

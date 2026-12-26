@@ -58,6 +58,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   Longer times are now counted in 64 bits.
 - On ThreadX with a tick faster than 1 kHz, a time of more ticks than 32 bits
   hold wrapped round. It is now kept just below for ever.
+- With an RTOS `osal_delay_ms()` could end up to a tick early, since it counted
+  the tick under way as a whole one: 1 ms could be a few microseconds. It lets
+  that tick end first now, as `HAL_Delay()` does on bare metal.
 
 ## [1.1.0] - 2026-10-15
 

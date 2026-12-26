@@ -243,7 +243,8 @@ Bare metal has no such rule: with `OSAL_RTOS_NONE` there is no RTOS to start fir
 - **A thread may take a mutex it already holds.** Every port counts it, and the thread gives it back once for each time it took it. With FreeRTOS that needs `configUSE_RECURSIVE_MUTEXES 1`, CubeMX's default, and osal stops the build with a message where it is off.
 - **A second `osal_mutex_create()` on the same mutex gives a new one.** With FreeRTOS the first one's memory is not given back, so call it once per mutex.
 - **`HAL_MAX_DELAY` waits for ever.** A mutex lock with it waits until the mutex is free, and `osal_delay_ms(HAL_MAX_DELAY)` never returns.
-- **Every other time becomes ticks the RTOS's own way.** CMSIS-RTOS v1 takes milliseconds and turns them into ticks itself. Through CMSIS-RTOS v2, osal uses FreeRTOS's `pdMS_TO_TICKS()`, so one your `FreeRTOSConfig.h` defines its own way is the one used. ThreadX has no such macro, only `TX_TIMER_TICKS_PER_SECOND`, so osal does the same sum with it. Each drops what is left of a tick: on a 100 Hz tick, 25 ms waits 20. On the usual 1 kHz tick nothing changes, and a time under one tick still waits one, never none.
+- **A delay lets the tick under way end first**, and counts from there, as `HAL_Delay()` does. That tick may be nearly over, and counted as a whole one it would end the delay early. So on a 1 kHz tick `osal_delay_ms(5)` waits 5 to 6 ms, on every port. A task that runs every 10 ms by `osal_delay_ms(10)` alone runs every 11: give it 9.
+- **Every other time becomes ticks the RTOS's own way.** CMSIS-RTOS v1 takes milliseconds and turns them into ticks itself. Through CMSIS-RTOS v2, osal uses FreeRTOS's `pdMS_TO_TICKS()`, so one your `FreeRTOSConfig.h` defines its own way is the one used. ThreadX has no such macro, only `TX_TIMER_TICKS_PER_SECOND`, so osal does the same sum with it. Each drops what is left of a tick: on a 100 Hz tick, 25 ms counts as 20. On the usual 1 kHz tick nothing changes, and a time under one tick still waits one, never none.
 - **With CMSIS-RTOS a mutex and a task come from the FreeRTOS heap.** `OSAL_ERR_MUTEX` from `osal_mutex_create()`, or `OSAL_ERR_TASK` from `osal_task_create()`, almost always means the heap is too small. osal needs `configSUPPORT_DYNAMIC_ALLOCATION 1`, CubeMX's default, and stops the build with a message where it is off. With ThreadX a mutex and a task's control block live inside `osal_mutex_t` and `osal_task_t`, so make those static or global, and a task's stack comes from the byte pool.
 
 ---
@@ -259,7 +260,7 @@ Bare metal has no such rule: with `OSAL_RTOS_NONE` there is no RTOS to start fir
 | `osal_err_t osal_mutex_create(osal_mutex_t *mutex)` | Create a mutex. Call it once per mutex |
 | `osal_err_t osal_mutex_lock(osal_mutex_t *mutex, uint32_t timeout_ms)` | Take it, waiting up to `timeout_ms` for another task to give it back |
 | `void osal_mutex_unlock(osal_mutex_t *mutex)` | Give it back |
-| `void osal_delay_ms(uint32_t ms)` | Wait `ms` milliseconds. 0 returns at once, and `HAL_MAX_DELAY` never returns |
+| `void osal_delay_ms(uint32_t ms)` | Wait `ms` milliseconds, and up to a tick more. 0 returns at once, and `HAL_MAX_DELAY` never returns |
 | `void *osal_malloc(size_t size)` | Take `size` bytes from the RTOS's heap. `NULL` when there is not enough |
 | `void osal_free(void *memory)` | Give memory from `osal_malloc()` back. `NULL` does nothing |
 | `osal_err_t osal_task_create(osal_task_t *task, const char *name, osal_task_func_t function, void *argument, uint32_t stack_size, uint32_t priority)` | Create a task running `function(argument)`, and start it. `stack_size` in bytes, `priority` from 0 to `OSAL_TASK_PRIORITY_MAX` |
