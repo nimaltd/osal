@@ -72,6 +72,16 @@ typedef struct
 
 /*****************************************************************************************************/
 /**
+ * @brief A semaphore, for an interrupt that wakes a thread. Put one wherever it is needed.
+ */
+typedef struct
+{
+    __IO uint8_t priv; /**< 1 once given. */
+
+} osal_sem_t;
+
+/*****************************************************************************************************/
+/**
  * @brief A task. Bare metal has none, and osal_task_create() says so.
  */
 typedef struct
@@ -216,6 +226,102 @@ static inline void osal_mutex_unlock(osal_mutex_t *mutex)
 {
     /* Nothing was taken, so there is nothing to give back. */
     (void)mutex;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Create a semaphore, empty. A second call on the same one gives it back as new.
+ *
+ * @param[out] sem  Semaphore to create.
+ * @return OSAL_ERR_NONE, OSAL_ERR_INVALID, or OSAL_ERR_SEM from an interrupt.
+ */
+static inline osal_err_t osal_sem_create(osal_sem_t *sem)
+{
+    osal_err_t err = OSAL_ERR_INVALID;
+
+    if ((sem != NULL) && osal_in_interrupt())
+    {
+        /* Refused, as every RTOS port refuses it. */
+        err = OSAL_ERR_SEM;
+    }
+    else if (sem != NULL)
+    {
+        /* Empty to begin with. */
+        sem->priv = 0U;
+        err       = OSAL_ERR_NONE;
+    }
+    else
+    {
+        /* A NULL semaphore. */
+    }
+
+    return err;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Wait until osal_sem_give(), up to timeout_ms, and leave the semaphore empty again.
+ *
+ * Returns at once when it was given before. Bare metal the CPU waits, and only
+ * an interrupt can give it.
+ *
+ * @param[in,out] sem         Semaphore from osal_sem_create().
+ * @param[in]     timeout_ms  How long to wait. 0 tries once, and HAL_MAX_DELAY waits for ever.
+ * @return OSAL_ERR_NONE, OSAL_ERR_INVALID, OSAL_ERR_TIMEOUT, or OSAL_ERR_SEM
+ *         from an interrupt.
+ */
+static inline osal_err_t osal_sem_take(osal_sem_t *sem, uint32_t timeout_ms)
+{
+    osal_err_t err = OSAL_ERR_INVALID;
+
+    if ((sem != NULL) && osal_in_interrupt())
+    {
+        /* No wait in an interrupt. */
+        err = OSAL_ERR_SEM;
+    }
+    else if (sem != NULL)
+    {
+        uint32_t start = HAL_GetTick();
+
+        /* No thread could run meanwhile, so it asks until an interrupt gives it. */
+        while ((sem->priv == 0U) &&
+               (((HAL_GetTick() - start) < timeout_ms) || (timeout_ms == HAL_MAX_DELAY)))
+        {
+            /* Not given yet. */
+        }
+
+        /* Emptied only when it was seen given: one given right after the last
+           look stays for the next wait. */
+        err = OSAL_ERR_TIMEOUT;
+
+        if (sem->priv != 0U)
+        {
+            sem->priv = 0U;
+            err       = OSAL_ERR_NONE;
+        }
+    }
+    else
+    {
+        /* A NULL semaphore. */
+    }
+
+    return err;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Give a semaphore, and end the wait for it. Also from an interrupt.
+ *
+ * It holds one: given twice before it is taken, it wakes one wait.
+ *
+ * @param[in,out] sem  Semaphore from osal_sem_create().
+ */
+static inline void osal_sem_give(osal_sem_t *sem)
+{
+    if (sem != NULL)
+    {
+        sem->priv = 1U;
+    }
 }
 
 /*****************************************************************************************************/

@@ -138,6 +138,25 @@ typedef struct
 
 } osMutexAttr_t;
 
+/*****************************************************************************************************/
+/**
+ * @brief Semaphore handle.
+ */
+typedef void *osSemaphoreId_t;
+
+/*****************************************************************************************************/
+/**
+ * @brief Semaphore attributes.
+ */
+typedef struct
+{
+    const char *name;      /**< Name, for a debugger.          */
+    uint32_t   attr_bits;  /**< None are defined.              */
+    void       *cb_mem;    /**< Static control block, or NULL. */
+    uint32_t   cb_size;    /**< Size of cb_mem.                */
+
+} osSemaphoreAttr_t;
+
 /*
  * ****************************************************************************************************
  * Public function prototypes
@@ -161,6 +180,25 @@ osStatus_t osMutexAcquire(osMutexId_t mutex_id, uint32_t timeout);
  * @brief Give a mutex back.
  */
 osStatus_t osMutexRelease(osMutexId_t mutex_id);
+
+/*****************************************************************************************************/
+/**
+ * @brief Create a semaphore of up to max_count, with initial_count to begin with.
+ */
+osSemaphoreId_t osSemaphoreNew(uint32_t max_count, uint32_t initial_count,
+                               const osSemaphoreAttr_t *attr);
+
+/*****************************************************************************************************/
+/**
+ * @brief Take a semaphore, waiting up to timeout ticks.
+ */
+osStatus_t osSemaphoreAcquire(osSemaphoreId_t semaphore_id, uint32_t timeout);
+
+/*****************************************************************************************************/
+/**
+ * @brief Give a semaphore, from an interrupt as well.
+ */
+osStatus_t osSemaphoreRelease(osSemaphoreId_t semaphore_id);
 
 /*****************************************************************************************************/
 /**

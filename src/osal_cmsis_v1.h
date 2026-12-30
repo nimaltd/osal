@@ -96,6 +96,16 @@ typedef struct
 
 /*****************************************************************************************************/
 /**
+ * @brief A semaphore, for an interrupt that wakes a thread. Put one wherever it is needed.
+ */
+typedef struct
+{
+    osSemaphoreId priv; /**< The RTOS semaphore. */
+
+} osal_sem_t;
+
+/*****************************************************************************************************/
+/**
  * @brief What the library keeps for itself. Not yours to read or to change.
  */
 typedef struct
@@ -322,6 +332,117 @@ static inline void osal_mutex_unlock(osal_mutex_t *mutex)
     if ((mutex != NULL) && !osal_in_interrupt())
     {
         (void)osRecursiveMutexRelease(mutex->priv);
+    }
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Create a semaphore, empty. A second call on the same one gives it back as new.
+ *
+ * @param[out] sem  Semaphore to create.
+ * @return OSAL_ERR_NONE, OSAL_ERR_INVALID or OSAL_ERR_SEM.
+ */
+static inline osal_err_t osal_sem_create(osal_sem_t *sem)
+{
+    osal_err_t err = OSAL_ERR_INVALID;
+
+    if ((sem != NULL) && osal_in_interrupt())
+    {
+        /* FreeRTOS makes no semaphore in an interrupt. */
+        err = OSAL_ERR_SEM;
+    }
+    else if (sem != NULL)
+    {
+        /* With no control block in the definition it comes from the RTOS heap,
+           so a second call makes a new one. */
+        osSemaphoreDef(osal_sem);
+
+        sem->priv = osSemaphoreCreate(osSemaphore(osal_sem), 1);
+        err       = OSAL_ERR_SEM;
+
+        /* NULL most often means the RTOS heap is too small. */
+        if (sem->priv != NULL)
+        {
+            /* CMSIS-RTOS v1 makes it given, where the others make it empty. */
+            (void)osSemaphoreWait(sem->priv, 0U);
+            err = OSAL_ERR_NONE;
+        }
+    }
+    else
+    {
+        /* A NULL semaphore. */
+    }
+
+    return err;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Sleep until osal_sem_give(), up to timeout_ms, and leave the semaphore empty again.
+ *
+ * Returns at once when it was given before. Other threads run meanwhile.
+ *
+ * @param[in,out] sem         Semaphore from osal_sem_create().
+ * @param[in]     timeout_ms  How long to wait. 0 tries once, and HAL_MAX_DELAY waits for ever.
+ * @return OSAL_ERR_NONE, OSAL_ERR_INVALID, OSAL_ERR_TIMEOUT or OSAL_ERR_SEM.
+ */
+static inline osal_err_t osal_sem_take(osal_sem_t *sem, uint32_t timeout_ms)
+{
+    osal_err_t err = OSAL_ERR_INVALID;
+
+    if ((sem != NULL) && osal_in_interrupt())
+    {
+        /* No wait in an interrupt. */
+        err = OSAL_ERR_SEM;
+    }
+    else if (sem != NULL)
+    {
+        /* CMSIS-RTOS v1 waits in milliseconds, and its osWaitForever is the
+           same value as HAL_MAX_DELAY, so the timeout goes in as it is. ST's
+           layer returns an osStatus here, as an int32_t. */
+        int32_t status = osSemaphoreWait(sem->priv, timeout_ms);
+
+        if (status == (int32_t)osOK)
+        {
+            /* Given. */
+            err = OSAL_ERR_NONE;
+        }
+        else if (status == (int32_t)osErrorOS)
+        {
+            /* Not given in the whole wait. */
+            err = OSAL_ERR_TIMEOUT;
+        }
+        else
+        {
+            /* A semaphore never created. */
+            err = OSAL_ERR_SEM;
+        }
+    }
+    else
+    {
+        /* A NULL semaphore. */
+    }
+
+    return err;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Give a semaphore, and wake the thread that waits for it. Also from an interrupt.
+ *
+ * It holds one: given twice before it is taken, it wakes one wait.
+ *
+ * @param[in,out] sem  Semaphore from osal_sem_create().
+ */
+static inline void osal_sem_give(osal_sem_t *sem)
+{
+    /* ST's layer hands a semaphore never created to FreeRTOS, which stops the
+       CPU there, so that one ends here. */
+    if ((sem != NULL) && (sem->priv != NULL))
+    {
+        /* The layer sees the interrupt itself, and switches to the thread it
+           woke on the way out. */
+        (void)osSemaphoreRelease(sem->priv);
     }
 }
 

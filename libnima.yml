@@ -5,9 +5,9 @@
 # libNIMA, and --lint says when the two differ.
 
 name: osal
-version: 1.2.0
+version: 1.3.0
 version_header: src/osal_version.h
-description: "OS abstraction layer for STM32: the same tasks, mutexes, critical sections, delays and heap on bare metal, FreeRTOS and ThreadX"
+description: "OS abstraction layer for STM32: the same tasks, mutexes, semaphores, critical sections, delays and heap on bare metal, FreeRTOS and ThreadX"
 repository: https://github.com/nimaltd/osal
 license: Apache-2.0
 

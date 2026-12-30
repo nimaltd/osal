@@ -12,7 +12,7 @@
 #define OSAL_VERSION_H
 
 #define OSAL_VERSION_MAJOR      1
-#define OSAL_VERSION_MINOR      2
+#define OSAL_VERSION_MINOR      3
 #define OSAL_VERSION_PATCH      0
 
 /** The version as one number, for #if OSAL_VERSION >= OSAL_VERSION_OF(1, 2, 0). */

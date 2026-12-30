@@ -28,6 +28,8 @@
 
 #define TX_SUCCESS                  ((UINT)0x00)
 #define TX_WAIT_ERROR               ((UINT)0x04)
+#define TX_SEMAPHORE_ERROR          ((UINT)0x0C)
+#define TX_NO_INSTANCE              ((UINT)0x0D)
 #define TX_THREAD_ERROR             ((UINT)0x0E)
 #define TX_NO_MEMORY                ((UINT)0x10)
 #define TX_DELETE_ERROR             ((UINT)0x11)
@@ -37,6 +39,7 @@
 #define TX_SUSPEND_LIFTED           ((UINT)0x19)
 #define TX_MUTEX_ERROR              ((UINT)0x1C)
 #define TX_NOT_AVAILABLE            ((UINT)0x1D)
+#define TX_CEILING_EXCEEDED         ((UINT)0x21)
 
 #define TX_INHERIT                  ((UINT)1)
 #define TX_AUTO_START               ((UINT)1)
@@ -77,6 +80,17 @@ typedef struct
     UINT  tx_mutex_count;  /**< How many times it is held.   */
 
 } TX_MUTEX;
+
+/*****************************************************************************************************/
+/**
+ * @brief A semaphore, as much of the control block as the tests count with.
+ */
+typedef struct
+{
+    ULONG tx_semaphore_id;     /**< Set once created.       */
+    ULONG tx_semaphore_count;  /**< How many can be taken.  */
+
+} TX_SEMAPHORE;
 
 /*****************************************************************************************************/
 /**
@@ -143,6 +157,30 @@ UINT tx_mutex_get(TX_MUTEX *mutex_ptr, ULONG wait_option);
  * @brief Give a mutex back.
  */
 UINT tx_mutex_put(TX_MUTEX *mutex_ptr);
+
+/*****************************************************************************************************/
+/**
+ * @brief Create a semaphore with initial_count to begin with.
+ */
+UINT tx_semaphore_create(TX_SEMAPHORE *semaphore_ptr, CHAR *name_ptr, ULONG initial_count);
+
+/*****************************************************************************************************/
+/**
+ * @brief Delete a semaphore.
+ */
+UINT tx_semaphore_delete(TX_SEMAPHORE *semaphore_ptr);
+
+/*****************************************************************************************************/
+/**
+ * @brief Take a semaphore, waiting up to wait_option ticks.
+ */
+UINT tx_semaphore_get(TX_SEMAPHORE *semaphore_ptr, ULONG wait_option);
+
+/*****************************************************************************************************/
+/**
+ * @brief Give a semaphore, unless it holds ceiling of them. From an interrupt as well.
+ */
+UINT tx_semaphore_ceiling_put(TX_SEMAPHORE *semaphore_ptr, ULONG ceiling);
 
 /*****************************************************************************************************/
 /**

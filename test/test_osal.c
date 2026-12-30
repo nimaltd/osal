@@ -131,6 +131,17 @@ static int      mutex_gives        = 0;
 static int      mutex_held         = 0;
 static uint32_t last_wait          = 0U;
 
+/* The fake kernel's semaphore, and after how long an interrupt gives it while a
+   wait goes on. 0 never does. */
+static bool     sem_create_fails   = false;
+static int      sem_creates        = 0;
+static int      sem_deletes        = 0;
+static uint32_t sem_count          = 0U;
+static uint32_t sem_given_after_ms = 0U;
+
+/* Whether time passes as the tick is asked for, as in a loop on bare metal. */
+static bool     tick_runs          = false;
+
 /* Whether the RTOS has started, FreeRTOS's count of how deep its own critical
    section is, and how often a task's critical section was entered. */
 static bool     kernel_started = true;
@@ -171,6 +182,7 @@ static void *body_argument = NULL;
 static int  marker        = 0;
 
 static osal_mutex_t mutex;
+static osal_sem_t   sem;
 static osal_task_t  task;
 
 #if (OSAL_RTOS == OSAL_RTOS_CMSIS_V1) || (OSAL_RTOS == OSAL_RTOS_CMSIS_V2)
@@ -180,6 +192,12 @@ struct test_os_mutex
     int unused;
 };
 static struct test_os_mutex test_mutex_object;
+
+struct test_os_sem
+{
+    int unused;
+};
+static struct test_os_sem test_sem_object;
 
 struct test_os_thread
 {
@@ -215,6 +233,8 @@ static void   task_body(void *argument);
 static void   note_fault(const char *what);
 static take_t mutex_take(bool right_mutex, uint32_t wait);
 static void   mutex_give(bool right_mutex);
+static take_t sem_wait(bool right_sem, uint32_t wait);
+static void   sem_give(bool right_sem);
 static void   rtos_sleep(uint32_t ticks, uint32_t ms);
 static void   *heap_take(size_t size);
 static void   heap_give(void *memory);
@@ -240,6 +260,20 @@ static bool   stopped_for_good(void);
  */
 uint32_t HAL_GetTick(void)
 {
+    if (tick_runs)
+    {
+        now_ms++;
+
+        /* The interrupt that ends a wait. */
+        if ((sem_given_after_ms != 0U) && (now_ms >= sem_given_after_ms))
+        {
+            sem_given_after_ms = 0U;
+            ipsr               = 15U;
+            osal_sem_give(&sem);
+            ipsr = 0U;
+        }
+    }
+
     return now_ms;
 }
 
@@ -444,6 +478,58 @@ osStatus osRecursiveMutexWait(osMutexId mutex_id, uint32_t millisec)
 osStatus osRecursiveMutexRelease(osMutexId mutex_id)
 {
     mutex_give(mutex_id == &test_mutex_object);
+
+    return osOK;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Create the fake semaphore, unless the test says the heap is full. All of count is there to take.
+ */
+osSemaphoreId osSemaphoreCreate(const osSemaphoreDef_t *semaphore_def, int32_t count)
+{
+    osSemaphoreId id = NULL;
+
+    (void)semaphore_def;
+    sem_creates++;
+
+    if (count != 1)
+    {
+        note_fault("the semaphore was made for more than one");
+    }
+
+    if (!sem_create_fails)
+    {
+        id        = &test_sem_object;
+        sem_count = 1U;
+    }
+
+    return id;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Take the fake semaphore, with the values ST's layer gives.
+ */
+int32_t osSemaphoreWait(osSemaphoreId semaphore_id, uint32_t millisec)
+{
+    osStatus status = osErrorParameter;
+
+    if (semaphore_id != NULL)
+    {
+        status = (sem_wait(semaphore_id == &test_sem_object, millisec) == TAKE_OK) ? osOK : osErrorOS;
+    }
+
+    return (int32_t)status;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Give the fake semaphore. ST's layer hands a NULL to FreeRTOS, which stops the CPU.
+ */
+osStatus osSemaphoreRelease(osSemaphoreId semaphore_id)
+{
+    sem_give(semaphore_id == &test_sem_object);
 
     return osOK;
 }
@@ -677,6 +763,75 @@ osStatus_t osMutexAcquire(osMutexId_t mutex_id, uint32_t timeout)
 osStatus_t osMutexRelease(osMutexId_t mutex_id)
 {
     mutex_give(mutex_id == &test_mutex_object);
+
+    return osOK;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Create the fake semaphore, unless the test says the heap is full.
+ */
+osSemaphoreId_t osSemaphoreNew(uint32_t max_count, uint32_t initial_count,
+                               const osSemaphoreAttr_t *attr)
+{
+    osSemaphoreId_t id = NULL;
+
+    (void)attr;
+    sem_creates++;
+
+    if (max_count != 1U)
+    {
+        note_fault("the semaphore was made for more than one");
+    }
+
+    if (!sem_create_fails)
+    {
+        id        = &test_sem_object;
+        sem_count = initial_count;
+    }
+
+    return id;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Take the fake semaphore, with the values ST's layer gives.
+ */
+osStatus_t osSemaphoreAcquire(osSemaphoreId_t semaphore_id, uint32_t timeout)
+{
+    osStatus_t status = osErrorParameter;
+
+    if (semaphore_id != NULL)
+    {
+        switch (sem_wait(semaphore_id == &test_sem_object, timeout))
+        {
+            case TAKE_OK:
+                status = osOK;
+                break;
+
+            case TAKE_BUSY:
+                status = osErrorResource;
+                break;
+
+            default:
+                status = osErrorTimeout;
+                break;
+        }
+    }
+
+    return status;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Give the fake semaphore. ST's layer refuses a NULL.
+ */
+osStatus_t osSemaphoreRelease(osSemaphoreId_t semaphore_id)
+{
+    if (semaphore_id != NULL)
+    {
+        sem_give(semaphore_id == &test_sem_object);
+    }
 
     return osOK;
 }
@@ -957,6 +1112,87 @@ UINT tx_mutex_put(TX_MUTEX *mutex_ptr)
 
 /*****************************************************************************************************/
 /**
+ * @brief Create the fake semaphore, unless the test says it cannot be made.
+ */
+UINT tx_semaphore_create(TX_SEMAPHORE *semaphore_ptr, CHAR *name_ptr, ULONG initial_count)
+{
+    UINT status = TX_CALLER_ERROR;
+
+    (void)name_ptr;
+    sem_creates++;
+
+    if (semaphore_ptr->tx_semaphore_id != 0U)
+    {
+        /* Already created. */
+        status = TX_SEMAPHORE_ERROR;
+    }
+    else if (!sem_create_fails)
+    {
+        semaphore_ptr->tx_semaphore_id = 1U;
+        sem_count                      = (uint32_t)initial_count;
+        status                         = TX_SUCCESS;
+    }
+    else
+    {
+        /* The test says it cannot be made. */
+    }
+
+    return status;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Delete the fake semaphore.
+ */
+UINT tx_semaphore_delete(TX_SEMAPHORE *semaphore_ptr)
+{
+    sem_deletes++;
+    semaphore_ptr->tx_semaphore_id = 0U;
+
+    return TX_SUCCESS;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Take the fake semaphore, with the values ThreadX gives.
+ */
+UINT tx_semaphore_get(TX_SEMAPHORE *semaphore_ptr, ULONG wait_option)
+{
+    UINT status = TX_SEMAPHORE_ERROR;
+
+    if (semaphore_ptr->tx_semaphore_id != 0U)
+    {
+        status = (sem_wait(semaphore_ptr == &sem.priv, (uint32_t)wait_option) == TAKE_OK) ? TX_SUCCESS :
+                                                                                         TX_NO_INSTANCE;
+    }
+
+    return status;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Give the fake semaphore, unless it holds ceiling of them.
+ */
+UINT tx_semaphore_ceiling_put(TX_SEMAPHORE *semaphore_ptr, ULONG ceiling)
+{
+    UINT status = TX_SEMAPHORE_ERROR;
+
+    if (semaphore_ptr->tx_semaphore_id != 0U)
+    {
+        if (ceiling != 1U)
+        {
+            note_fault("the semaphore may hold more than one");
+        }
+
+        sem_give(semaphore_ptr == &sem.priv);
+        status = TX_SUCCESS;
+    }
+
+    return status;
+}
+
+/*****************************************************************************************************/
+/**
  * @brief Let the threads of the same priority run: counted, and no time passes.
  */
 VOID tx_thread_relinquish(VOID)
@@ -1217,6 +1453,12 @@ void setUp(void)
     mutex_gives        = 0;
     mutex_held         = 0;
     last_wait          = 0U;
+    sem_create_fails   = false;
+    sem_creates        = 0;
+    sem_deletes        = 0;
+    sem_count          = 0U;
+    sem_given_after_ms = 0U;
+    tick_runs          = false;
     sleeps_to_escape   = 0;
     kernel_started     = true;
     critical_depth     = 0;
@@ -1244,6 +1486,7 @@ void setUp(void)
     body_argument      = NULL;
 
     memset(&mutex, 0, sizeof(mutex));
+    memset(&sem, 0, sizeof(sem));
     memset(&task, 0, sizeof(task));
 
 #if OSAL_RTOS == OSAL_RTOS_THREADX
@@ -1583,6 +1826,106 @@ void test_a_mutex_locks_and_unlocks(void)
 
 /*****************************************************************************************************/
 /**
+ * @brief A semaphore starts empty, and holds one however often it is given.
+ */
+void test_a_semaphore_holds_one(void)
+{
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_create(&sem));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OSAL_ERR_TIMEOUT, osal_sem_take(&sem, 0U), "it was made given");
+
+    osal_sem_give(&sem);
+    osal_sem_give(&sem);
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_take(&sem, 0U));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OSAL_ERR_TIMEOUT, osal_sem_take(&sem, 0U), "it held two");
+
+    /* A try is not a wait. */
+    TEST_ASSERT_EQUAL_UINT32(0U, now_ms);
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief An interrupt may give a semaphore, and may not create or take one.
+ */
+void test_an_interrupt_only_gives_a_semaphore(void)
+{
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_create(&sem));
+
+    ipsr = 15U;
+    osal_sem_give(&sem);
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_SEM, osal_sem_take(&sem, 10U));
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_SEM, osal_sem_create(&sem));
+    ipsr = 0U;
+
+    TEST_ASSERT_EQUAL_INT_MESSAGE(OSAL_ERR_NONE, osal_sem_take(&sem, 0U), "the interrupt gave nothing");
+    TEST_ASSERT_EQUAL_UINT32(0U, now_ms);
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief A wait ends the moment an interrupt gives the semaphore, one for ever as well.
+ */
+void test_a_semaphore_given_ends_the_wait(void)
+{
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_create(&sem));
+    tick_runs = true;
+
+    sem_given_after_ms = 3U;
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_take(&sem, 100U));
+    TEST_ASSERT_UINT32_WITHIN_MESSAGE(1U, 3U, now_ms, "the wait went on");
+
+    now_ms             = 0U;
+    sem_given_after_ms = 500U;
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_take(&sem, HAL_MAX_DELAY));
+    TEST_ASSERT_UINT32_WITHIN(1U, 500U, now_ms);
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief A semaphore never given is waited for as long as asked, and no longer.
+ */
+void test_a_semaphore_wait_follows_the_timeout(void)
+{
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_create(&sem));
+    tick_runs = true;
+
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_TIMEOUT, osal_sem_take(&sem, 25U));
+    TEST_ASSERT_UINT32_WITHIN(1U, 25U, now_ms);
+#if OSAL_RTOS != OSAL_RTOS_NONE
+    TEST_ASSERT_EQUAL_UINT32(25U, last_wait);
+#endif
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief A second create gives a new, empty semaphore.
+ */
+void test_a_second_create_gives_a_new_semaphore(void)
+{
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_create(&sem));
+    osal_sem_give(&sem);
+
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_sem_create(&sem));
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_TIMEOUT, osal_sem_take(&sem, 0U));
+#if OSAL_RTOS == OSAL_RTOS_THREADX
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, sem_deletes, "the old one stayed in ThreadX's list");
+#endif
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief A NULL semaphore is refused by every call.
+ */
+void test_a_null_semaphore_is_refused(void)
+{
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_INVALID, osal_sem_create(NULL));
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_INVALID, osal_sem_take(NULL, 10U));
+    osal_sem_give(NULL);
+
+    TEST_ASSERT_EQUAL_INT(0, sem_creates);
+}
+
+/*****************************************************************************************************/
+/**
  * @brief A delay waits as long as asked, sleeping on the RTOS when there is one.
  *
  * With an RTOS the tick under way ends first: counted as a whole one, it would
@@ -1703,6 +2046,20 @@ void test_the_mutex_wait_follows_the_timeout(void)
     TEST_ASSERT_EQUAL_INT(OSAL_ERR_NONE, osal_mutex_lock(&mutex, HAL_MAX_DELAY));
     TEST_ASSERT_EQUAL_HEX32_MESSAGE(0xFFFFFFFFU, last_wait, "should wait for ever");
     osal_mutex_unlock(&mutex);
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief A semaphore the RTOS cannot make, or that was never made, is reported.
+ */
+void test_a_semaphore_never_made_is_reported(void)
+{
+    sem_create_fails = true;
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_SEM, osal_sem_create(&sem));
+
+    /* An interrupt that comes before the create finds this. */
+    osal_sem_give(&sem);
+    TEST_ASSERT_EQUAL_INT(OSAL_ERR_SEM, osal_sem_take(&sem, 10U));
 }
 
 /*****************************************************************************************************/
@@ -2155,6 +2512,12 @@ int main(void)
     RUN_TEST(test_a_second_create_gives_a_new_mutex);
     RUN_TEST(test_a_null_mutex_is_refused);
     RUN_TEST(test_a_mutex_locks_and_unlocks);
+    RUN_TEST(test_a_semaphore_holds_one);
+    RUN_TEST(test_an_interrupt_only_gives_a_semaphore);
+    RUN_TEST(test_a_semaphore_given_ends_the_wait);
+    RUN_TEST(test_a_semaphore_wait_follows_the_timeout);
+    RUN_TEST(test_a_second_create_gives_a_new_semaphore);
+    RUN_TEST(test_a_null_semaphore_is_refused);
     RUN_TEST(test_a_delay_waits_as_long_as_asked);
     RUN_TEST(test_a_delay_of_zero_returns_at_once);
     RUN_TEST(test_a_delay_of_one_still_waits);
@@ -2167,6 +2530,7 @@ int main(void)
     RUN_TEST(test_a_mutex_held_elsewhere_times_out);
     RUN_TEST(test_a_refused_mutex_is_reported);
     RUN_TEST(test_the_mutex_wait_follows_the_timeout);
+    RUN_TEST(test_a_semaphore_never_made_is_reported);
     RUN_TEST(test_a_full_heap_gives_null);
     RUN_TEST(test_a_task_that_returns_stops_for_good);
     RUN_TEST(test_a_task_gets_the_priority_stack_and_name_asked);
@@ -2313,6 +2677,73 @@ static void mutex_give(bool right_mutex)
     }
 
     mutex_gives++;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Wait for the fake semaphore, moving the clock on until an interrupt gives it, or the time is over.
+ *
+ * @param[in] right_sem  Whether it was asked for the semaphore osal made.
+ * @param[in] wait       The wait in ticks, 1 ms each here. HAL_MAX_DELAY for ever.
+ * @return TAKE_OK, TAKE_TIMEOUT or, with no wait, TAKE_BUSY.
+ */
+static take_t sem_wait(bool right_sem, uint32_t wait)
+{
+    take_t taken = TAKE_OK;
+
+    if (!right_sem)
+    {
+        note_fault("waited for a semaphore osal never made");
+    }
+
+    last_wait = wait;
+
+    if ((sem_count == 0U) && (sem_given_after_ms != 0U) && (sem_given_after_ms <= wait))
+    {
+        /* The interrupt that ends the wait. */
+        now_ms            += sem_given_after_ms;
+        sem_given_after_ms = 0U;
+        ipsr               = 15U;
+        osal_sem_give(&sem);
+        ipsr = 0U;
+    }
+
+    if (sem_count > 0U)
+    {
+        sem_count--;
+    }
+    else if (wait == 0U)
+    {
+        taken = TAKE_BUSY;
+    }
+    else
+    {
+        if (wait == HAL_MAX_DELAY)
+        {
+            note_fault("waited for ever with nothing to give the semaphore");
+        }
+
+        now_ms += wait;
+        taken   = TAKE_TIMEOUT;
+    }
+
+    return taken;
+}
+
+/*****************************************************************************************************/
+/**
+ * @brief Give the fake semaphore, which holds one.
+ *
+ * @param[in] right_sem  Whether it was the semaphore osal made.
+ */
+static void sem_give(bool right_sem)
+{
+    if (!right_sem)
+    {
+        note_fault("gave a semaphore osal never made");
+    }
+
+    sem_count = 1U;
 }
 
 /*****************************************************************************************************/

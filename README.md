@@ -4,7 +4,7 @@
 [![Stars](https://img.shields.io/github/stars/nimaltd/osal?style=social)](https://github.com/nimaltd/osal)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.md)
 
-OS abstraction layer for STM32: the same tasks, mutexes, critical sections, delays and heap on bare metal, FreeRTOS and ThreadX.
+OS abstraction layer for STM32: the same tasks, mutexes, semaphores, critical sections, delays and heap on bare metal, FreeRTOS and ThreadX.
 
 Code written against osal does not care which RTOS the project runs, or whether it runs one at all. You choose that with one line in `osal_config.h`. The NimaLTD libraries use it for exactly this, so a driver works the same in a bare metal project and in an RTOS one.
 
@@ -14,7 +14,7 @@ The library is headers only, so there is nothing to compile. You include `osal.h
 
 ## ✨ What you get
 
-- Tasks, mutexes, critical sections, delays and a heap, the same on every RTOS
+- Tasks, mutexes, semaphores, critical sections, delays and a heap, the same on every RTOS
 - Tasks you create, delete, suspend and resume, with one priority scale: 0 is the lowest, and `OSAL_TASK_PRIORITY_MAX` the highest your RTOS has
 - A critical section that works in a task, in an interrupt and before the RTOS starts, and nests
 - `osal_malloc()` and `osal_free()` on the RTOS's own heap: FreeRTOS's, ThreadX's byte pool, or the C library's on bare metal
@@ -22,6 +22,7 @@ The library is headers only, so there is nothing to compile. You include `osal.h
 - A yield for a loop that keeps the CPU busy itself: the RTOS's own, and nothing without one
 - A delay that lets other threads run with an RTOS, and is `HAL_Delay()` without one
 - Mutexes with priority inheritance, recursive on every RTOS
+- A semaphore an interrupt gives, so a thread sleeps until its transfer is done and wakes at that moment
 - The same behaviour on every port, down to a mutex created twice, taken twice, or asked for from an interrupt
 - Unit tested on every commit, once for each RTOS setting
 
@@ -50,7 +51,7 @@ beside `osal.h`, and the README, changelog and licence files around it. There is
 installed copy.
 
 `osal_version.h` is for code that needs to know the version:
-`#if OSAL_VERSION >= OSAL_VERSION_OF(1, 2, 0)`, or `OSAL_VERSION_STRING` to print it.
+`#if OSAL_VERSION >= OSAL_VERSION_OF(1, 3, 0)`, or `OSAL_VERSION_STRING` to print it.
 
 ---
 
@@ -168,6 +169,33 @@ With an RTOS it sleeps one tick, 1 ms at the usual 1 kHz, so every other thread 
 
 A loop that keeps the CPU busy itself, such as a read in pieces by polling, calls `osal_yield()` between the pieces. With an RTOS that is the RTOS's own yield: the threads of the same priority get a turn, and when none is waiting it costs a few microseconds, where a pause would add half a tick to every piece. It never lets a thread of lower priority run, which is why a loop that waits on hardware pauses instead: yielding through a chip erase of minutes would starve every thread below it. Without an RTOS it does nothing. The NimaLTD drivers use both this way.
 
+### Waking a thread from an interrupt
+
+A thread that waits for an interrupt sleeps on a semaphore, and the interrupt gives it:
+
+```c
+static osal_sem_t sent;    /* osal_sem_create(&sent) once, before the first use */
+
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
+{
+    osal_sem_give(&sent);
+}
+
+void send(const uint8_t *data, uint16_t len)
+{
+    HAL_UART_Transmit_DMA(&huart1, data, len);
+
+    if (osal_sem_take(&sent, 100) == OSAL_ERR_TIMEOUT)
+    {
+        HAL_UART_AbortTransmit(&huart1);
+    }
+}
+```
+
+The thread takes no CPU while it waits, and goes on the moment the transfer ends. With `osal_pause()` in a loop it would find out at the next tick, so a transfer of 0.1 ms would cost it up to 1 ms.
+
+A semaphore holds one: given twice before it is taken, it ends one wait. With FreeRTOS, an interrupt that gives one needs a priority the RTOS allows, 5 or a greater number in CubeMX, which is what CubeMX sets. Without an RTOS there is no thread to wake, so `osal_sem_take()` keeps the CPU and asks until an interrupt gives it or the time is over.
+
 ### Tasks
 
 ```c
@@ -234,7 +262,7 @@ Bare metal has no such rule: with `OSAL_RTOS_NONE` there is no RTOS to start fir
 ### Things to know
 
 - **Every port behaves the same.** Where the RTOSes differ, osal decides, so code moves between them, and to bare metal, unchanged.
-- **From an interrupt nothing waits.** `osal_mutex_create()` and `osal_mutex_lock()` return `OSAL_ERR_MUTEX`, `osal_mutex_unlock()` does nothing, and `osal_delay_ms()`, `osal_pause()` and `osal_yield()` return at once. Every task call returns `OSAL_ERR_TASK`, `osal_malloc()` gives `NULL` and `osal_free()` does nothing, so give memory back from a task. On bare metal too, where a mutex taken in an interrupt would protect nothing. A critical section works in an interrupt on every port.
+- **From an interrupt nothing waits.** `osal_mutex_create()` and `osal_mutex_lock()` return `OSAL_ERR_MUTEX`, `osal_mutex_unlock()` does nothing, `osal_sem_create()` and `osal_sem_take()` return `OSAL_ERR_SEM`, and `osal_delay_ms()`, `osal_pause()` and `osal_yield()` return at once. Every task call returns `OSAL_ERR_TASK`, `osal_malloc()` gives `NULL` and `osal_free()` does nothing, so give memory back from a task. On bare metal too, where a mutex taken in an interrupt would protect nothing. `osal_sem_give()` and a critical section work in an interrupt on every port.
 - **Inside a critical section, call only `osal_critical_enter()` and `osal_critical_exit()`.** osal tells an interrupt from the CPU's exception state alone, as ST's CMSIS-RTOS v2 layer does, and a task inside a critical section does not set that. So a mutex lock or a delay there is not refused, and cannot work either: with interrupts masked no task can switch and the tick stops. A delay returns at once and the task only sleeps when the critical section ends, a lock on a mutex another task holds can hang the CPU, and bare metal's `HAL_Delay()` never ends. Take the mutex and wait outside the critical section.
 - **A task that deletes itself, or returns, stops for good and keeps its memory.** Another task's `osal_task_delete()` gives it back, and the same `osal_task_t` can then be created again. FreeRTOS would free it later on its own, but ThreadX cannot free a task from inside it, so on every port it waits for another task. `osal_task_create()` on an `osal_task_t` that still has a task returns `OSAL_ERR_TASK`, since the task it has would be lost.
 - **Never delete a task that holds a mutex.** ThreadX gives the mutex back, and FreeRTOS keeps it taken for ever.
@@ -242,10 +270,11 @@ Bare metal has no such rule: with `OSAL_RTOS_NONE` there is no RTOS to start fir
 - **Tasks of the same priority take turns every tick**, as FreeRTOS's do by default. With ThreadX osal gives each task a time slice of one tick and no preemption threshold, which FreeRTOS does not have.
 - **A thread may take a mutex it already holds.** Every port counts it, and the thread gives it back once for each time it took it. With FreeRTOS that needs `configUSE_RECURSIVE_MUTEXES 1`, CubeMX's default, and osal stops the build with a message where it is off.
 - **A second `osal_mutex_create()` on the same mutex gives a new one.** With FreeRTOS the first one's memory is not given back, so call it once per mutex.
-- **`HAL_MAX_DELAY` waits for ever.** A mutex lock with it waits until the mutex is free, and `osal_delay_ms(HAL_MAX_DELAY)` never returns.
+- **A second `osal_sem_create()` gives a new, empty one**, with the same cost. No thread may wait on it then.
+- **`HAL_MAX_DELAY` waits for ever.** A mutex lock with it waits until the mutex is free, `osal_sem_take()` until the semaphore is given, and `osal_delay_ms(HAL_MAX_DELAY)` never returns.
 - **A delay lets the tick under way end first**, and counts from there, as `HAL_Delay()` does. That tick may be nearly over, and counted as a whole one it would end the delay early. So on a 1 kHz tick `osal_delay_ms(5)` waits 5 to 6 ms, on every port. A task that runs every 10 ms by `osal_delay_ms(10)` alone runs every 11: give it 9.
 - **Every other time becomes ticks the RTOS's own way.** CMSIS-RTOS v1 takes milliseconds and turns them into ticks itself. Through CMSIS-RTOS v2, osal uses FreeRTOS's `pdMS_TO_TICKS()`, so one your `FreeRTOSConfig.h` defines its own way is the one used. ThreadX has no such macro, only `TX_TIMER_TICKS_PER_SECOND`, so osal does the same sum with it. Each drops what is left of a tick: on a 100 Hz tick, 25 ms counts as 20. On the usual 1 kHz tick nothing changes, and a time under one tick still waits one, never none.
-- **With CMSIS-RTOS a mutex and a task come from the FreeRTOS heap.** `OSAL_ERR_MUTEX` from `osal_mutex_create()`, or `OSAL_ERR_TASK` from `osal_task_create()`, almost always means the heap is too small. osal needs `configSUPPORT_DYNAMIC_ALLOCATION 1`, CubeMX's default, and stops the build with a message where it is off. With ThreadX a mutex and a task's control block live inside `osal_mutex_t` and `osal_task_t`, so make those static or global, and a task's stack comes from the byte pool.
+- **With CMSIS-RTOS a mutex, a semaphore and a task come from the FreeRTOS heap.** `OSAL_ERR_MUTEX` from `osal_mutex_create()`, `OSAL_ERR_SEM` from `osal_sem_create()`, or `OSAL_ERR_TASK` from `osal_task_create()`, almost always means the heap is too small. osal needs `configSUPPORT_DYNAMIC_ALLOCATION 1`, CubeMX's default, and stops the build with a message where it is off. With ThreadX a mutex, a semaphore and a task's control block live inside `osal_mutex_t`, `osal_sem_t` and `osal_task_t`, so make those static or global, and a task's stack comes from the byte pool.
 
 ---
 
@@ -260,6 +289,9 @@ Bare metal has no such rule: with `OSAL_RTOS_NONE` there is no RTOS to start fir
 | `osal_err_t osal_mutex_create(osal_mutex_t *mutex)` | Create a mutex. Call it once per mutex |
 | `osal_err_t osal_mutex_lock(osal_mutex_t *mutex, uint32_t timeout_ms)` | Take it, waiting up to `timeout_ms` for another task to give it back |
 | `void osal_mutex_unlock(osal_mutex_t *mutex)` | Give it back |
+| `osal_err_t osal_sem_create(osal_sem_t *sem)` | Create a semaphore, empty. Call it once per semaphore |
+| `osal_err_t osal_sem_take(osal_sem_t *sem, uint32_t timeout_ms)` | Sleep until it is given, up to `timeout_ms`, and leave it empty. Back at once if it was given before |
+| `void osal_sem_give(osal_sem_t *sem)` | Give it, and wake the thread that waits. From a task or an interrupt |
 | `void osal_delay_ms(uint32_t ms)` | Wait `ms` milliseconds, and up to a tick more. 0 returns at once, and `HAL_MAX_DELAY` never returns |
 | `void *osal_malloc(size_t size)` | Take `size` bytes from the RTOS's heap. `NULL` when there is not enough |
 | `void osal_free(void *memory)` | Give memory from `osal_malloc()` back. `NULL` does nothing |
@@ -276,10 +308,11 @@ Bare metal has no such rule: with `OSAL_RTOS_NONE` there is no RTOS to start fir
 | Error | Means |
 |---|---|
 | `OSAL_ERR_NONE` | Done |
-| `OSAL_ERR_INVALID` | A `NULL` mutex or task, a task with no function, a priority above `OSAL_TASK_PRIORITY_MAX` or a stack below `OSAL_TASK_STACK_MIN` |
-| `OSAL_ERR_TIMEOUT` | Another task kept the mutex for the whole wait |
+| `OSAL_ERR_INVALID` | A `NULL` mutex, semaphore or task, a task with no function, a priority above `OSAL_TASK_PRIORITY_MAX` or a stack below `OSAL_TASK_STACK_MIN` |
+| `OSAL_ERR_TIMEOUT` | Another task kept the mutex for the whole wait, or nothing gave the semaphore |
 | `OSAL_ERR_MUTEX` | The RTOS could not create or take the mutex, such as for lack of heap or from an interrupt |
 | `OSAL_ERR_TASK` | The RTOS could not create the task or act on it, such as for lack of heap, from an interrupt, a task that does not exist, or bare metal |
+| `OSAL_ERR_SEM` | The RTOS could not create or take the semaphore, such as for lack of heap or from an interrupt |
 
 ---
 

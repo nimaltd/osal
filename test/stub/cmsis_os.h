@@ -40,6 +40,8 @@
 
 #define osMutexDef(name)        const osMutexDef_t os_mutex_def_##name = { 0U }
 #define osMutex(name)           &os_mutex_def_##name
+#define osSemaphoreDef(name)    const osSemaphoreDef_t os_semaphore_def_##name = { 0U }
+#define osSemaphore(name)       &os_semaphore_def_##name
 
 /*
  * ****************************************************************************************************
@@ -131,6 +133,22 @@ typedef struct
  */
 typedef struct test_os_mutex *osMutexId;
 
+/*****************************************************************************************************/
+/**
+ * @brief Semaphore definition, filled in by osSemaphoreDef().
+ */
+typedef struct
+{
+    uint32_t dummy;
+
+} osSemaphoreDef_t;
+
+/*****************************************************************************************************/
+/**
+ * @brief Semaphore handle. A pointer, as the FreeRTOS port makes it.
+ */
+typedef struct test_os_sem *osSemaphoreId;
+
 /*
  * ****************************************************************************************************
  * Public function prototypes
@@ -154,6 +172,24 @@ osStatus osRecursiveMutexWait(osMutexId mutex_id, uint32_t millisec);
  * @brief Give a recursive mutex back.
  */
 osStatus osRecursiveMutexRelease(osMutexId mutex_id);
+
+/*****************************************************************************************************/
+/**
+ * @brief Create a semaphore of count, all of them there to take.
+ */
+osSemaphoreId osSemaphoreCreate(const osSemaphoreDef_t *semaphore_def, int32_t count);
+
+/*****************************************************************************************************/
+/**
+ * @brief Take a semaphore, waiting up to millisec. An osStatus from ST's layer, osErrorOS when not had.
+ */
+int32_t osSemaphoreWait(osSemaphoreId semaphore_id, uint32_t millisec);
+
+/*****************************************************************************************************/
+/**
+ * @brief Give a semaphore, from an interrupt as well.
+ */
+osStatus osSemaphoreRelease(osSemaphoreId semaphore_id);
 
 /*****************************************************************************************************/
 /**

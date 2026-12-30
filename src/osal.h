@@ -86,11 +86,12 @@ extern "C"
  */
 typedef enum
 {
-    OSAL_ERR_NONE    = 0, /**< Done.                                                 */
-    OSAL_ERR_INVALID = 1, /**< A NULL mutex or task, or a value out of range.        */
-    OSAL_ERR_TIMEOUT = 2, /**< Another task kept the mutex for the whole wait.       */
-    OSAL_ERR_MUTEX   = 3, /**< The RTOS could not create or take the mutex.          */
-    OSAL_ERR_TASK    = 4, /**< The RTOS could not create the task, or act on it.     */
+    OSAL_ERR_NONE    = 0, /**< Done.                                                        */
+    OSAL_ERR_INVALID = 1, /**< A NULL mutex, semaphore or task, or a value out of range.    */
+    OSAL_ERR_TIMEOUT = 2, /**< The mutex was not free, or the semaphore not given, in time. */
+    OSAL_ERR_MUTEX   = 3, /**< The RTOS could not create or take the mutex.                 */
+    OSAL_ERR_TASK    = 4, /**< The RTOS could not create the task, or act on it.            */
+    OSAL_ERR_SEM     = 5, /**< The RTOS could not create or take the semaphore.             */
 
 } osal_err_t;
 
@@ -111,7 +112,8 @@ typedef void (*osal_task_func_t)(void *argument);
  * @brief Whether the CPU is in an interrupt handler, or any other exception. Shared by every port.
  *
  * Every osal call asks it first, so from an interrupt each behaves the same on
- * every port: a mutex, a task and the heap are refused, and nothing waits. The
+ * every port: a mutex, a task and the heap are refused, and nothing waits. Only
+ * osal_sem_give() and the critical section are for interrupts too. The
  * RTOSes differ there: FreeRTOS's CMSIS-RTOS v1 layer would take a mutex from
  * an interrupt, and sleep in one, which fails.
  *
@@ -135,7 +137,7 @@ static inline bool osal_in_interrupt(void)
 */
 
 /* The one port header for the chosen RTOS. It brings osal_mutex_t,
-   osal_task_t, OSAL_TASK_PRIORITY_MAX, OSAL_TASK_STACK_MIN and the functions,
+   osal_sem_t, osal_task_t, OSAL_TASK_PRIORITY_MAX, OSAL_TASK_STACK_MIN and the functions,
    and the other ports are never compiled. It comes last because it uses
    osal_err_t, osal_task_func_t and osal_in_interrupt() from above. */
 #if OSAL_RTOS == OSAL_RTOS_NONE

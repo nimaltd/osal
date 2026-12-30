@@ -3,6 +3,17 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-30
+
+### Added
+
+- A semaphore: `osal_sem_create()`, `osal_sem_take()` and `osal_sem_give()`,
+  with `osal_sem_t`. It starts empty and holds one on every port. An
+  interrupt may give it, so a thread sleeps until a transfer is done and
+  wakes at that moment, not at the next tick. Bare metal the wait keeps the
+  CPU, and ends the same way.
+- `OSAL_ERR_SEM`.
+
 ## [1.2.0] - 2026-10-15
 
 ### Added
